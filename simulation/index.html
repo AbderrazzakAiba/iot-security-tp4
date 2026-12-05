@@ -1,0 +1,570 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TP4 — مختبر محاكاة الهجمات</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap">
+<style>
+/* Layout: dark security-lab console — RTL Arabic headings, LTR mono readouts,
+   a topology stage on top and a control/evidence console below. */
+:root{
+  --bg:#0b0f14; --panel:#121923; --panel2:#0e141c; --line:#223042;
+  --fg:#e6edf3; --muted:#8b9bb0; --mono:#aeb9c7;
+  --accent:#36d399;      /* safe / normal signal */
+  --danger:#ff5d6c;      /* attack / forged */
+  --warn:#ffbf47;        /* alert */
+  --info:#4aa3ff;        /* defense / TLS */
+  --wire:#2a3a4f;
+  --sans:"IBM Plex Sans Arabic",system-ui,sans-serif;
+  --code:"JetBrains Mono",ui-monospace,monospace;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{
+  background:var(--bg); color:var(--fg); font-family:var(--sans);
+  line-height:1.6; -webkit-font-smoothing:antialiased;
+  padding-left:max(16px,env(safe-area-inset-left,0px));
+  padding-right:max(16px,env(safe-area-inset-right,0px));
+}
+code,.mono{font-family:var(--code);direction:ltr;unicode-bidi:isolate}
+h1,h2,h3{text-wrap:balance;margin:0;font-weight:700}
+.wrap{max-width:1040px;margin:0 auto;padding-block:20px 60px}
+
+header.top{display:flex;align-items:center;gap:14px;flex-wrap:wrap;
+  padding:18px 0 14px;border-bottom:1px solid var(--line);margin-bottom:18px}
+.badge{font-family:var(--code);font-size:.72rem;letter-spacing:.08em;
+  color:var(--accent);border:1px solid var(--line);border-radius:6px;
+  padding:4px 8px;direction:ltr}
+header.top h1{font-size:1.35rem}
+header.top p{margin:0;color:var(--muted);font-size:.9rem;flex-basis:100%}
+
+nav.tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:20px}
+nav.tabs button{font-family:var(--sans);font-size:.92rem;font-weight:600;
+  color:var(--muted);background:var(--panel);border:1px solid var(--line);
+  border-radius:9px;padding:9px 14px;cursor:pointer;transition:.15s}
+nav.tabs button:hover{color:var(--fg);border-color:var(--wire)}
+nav.tabs button[aria-selected="true"]{color:var(--bg);background:var(--accent);
+  border-color:var(--accent)}
+nav.tabs button:focus-visible{outline:2px solid var(--info);outline-offset:2px}
+
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;
+  padding:18px;margin-bottom:18px}
+.panel h2{font-size:1.1rem;margin-bottom:6px;display:flex;gap:10px;align-items:center}
+.panel h2 .tag{font-family:var(--code);font-size:.7rem;color:var(--muted);
+  border:1px solid var(--line);border-radius:5px;padding:2px 7px;direction:ltr}
+.lead{color:var(--muted);font-size:.92rem;margin-bottom:14px}
+
+/* topology stage */
+.stage{position:relative;background:var(--panel2);border:1px solid var(--line);
+  border-radius:12px;height:300px;overflow:hidden}
+.node{position:absolute;width:112px;transform:translate(-50%,-50%);
+  text-align:center;z-index:2}
+.node .box{background:#0c1118;border:1.5px solid var(--wire);border-radius:10px;
+  padding:10px 6px;transition:.2s}
+.node .ico{font-size:1.5rem;line-height:1}
+.node .nm{font-size:.74rem;color:var(--muted);margin-top:3px;font-weight:600}
+.node .ip{font-family:var(--code);font-size:.62rem;color:#56708c;direction:ltr}
+.node.lit .box{border-color:var(--accent);box-shadow:0 0 0 3px rgba(54,211,153,.15)}
+.node.evil .box{border-color:var(--danger);box-shadow:0 0 0 3px rgba(255,93,108,.15)}
+.node .lcd{font-family:var(--code);font-size:.72rem;margin-top:6px;padding:3px 4px;
+  border-radius:5px;background:#060a0f;border:1px solid var(--line);
+  color:var(--accent);direction:ltr}
+.node .lcd.bad{color:var(--danger);border-color:var(--danger)}
+svg.wires{position:absolute;inset:0;width:100%;height:100%;z-index:1}
+.packet{position:absolute;z-index:3;font-family:var(--code);font-size:.66rem;
+  padding:2px 6px;border-radius:20px;background:var(--accent);color:#06240f;
+  transform:translate(-50%,-50%);transition:left .6s linear,top .6s linear;
+  white-space:nowrap;direction:ltr;font-weight:700;pointer-events:none}
+.packet.bad{background:var(--danger);color:#2a0409}
+.packet.cipher{background:#2a3a4f;color:#9fc2ff}
+
+/* controls */
+.controls{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}
+button.act{font-family:var(--sans);font-weight:600;font-size:.88rem;cursor:pointer;
+  background:var(--info);color:#031426;border:none;border-radius:9px;
+  padding:9px 15px;transition:.15s}
+button.act:hover{filter:brightness(1.08)}
+button.act.ghost{background:transparent;color:var(--fg);border:1px solid var(--line)}
+button.act.danger{background:var(--danger);color:#2a0409}
+button.act.go{background:var(--accent);color:#06240f}
+button.act:disabled{opacity:.4;cursor:not-allowed}
+button.act:focus-visible{outline:2px solid var(--info);outline-offset:2px}
+
+.toggles{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.seg{display:flex;border:1px solid var(--line);border-radius:9px;overflow:hidden}
+.seg button{font-family:var(--sans);font-size:.82rem;font-weight:600;cursor:pointer;
+  background:transparent;color:var(--muted);border:none;padding:8px 12px}
+.seg button[aria-pressed="true"]{background:var(--info);color:#031426}
+.seg.safe button[aria-pressed="true"]{background:var(--accent);color:#06240f}
+.seg.evil button[aria-pressed="true"]{background:var(--danger);color:#2a0409}
+
+/* evidence log */
+.log{margin-top:16px;background:#060a0f;border:1px solid var(--line);border-radius:10px;
+  padding:12px;height:168px;overflow-y:auto;font-family:var(--code);font-size:.74rem;
+  direction:ltr}
+.log div{padding:2px 0;border-bottom:1px solid #0e1620;color:var(--mono)}
+.log .ok{color:var(--accent)} .log .atk{color:var(--danger)}
+.log .def{color:var(--info)} .log .warn{color:var(--warn)}
+.status{display:inline-flex;align-items:center;gap:7px;font-size:.8rem;color:var(--muted);
+  font-family:var(--code);direction:ltr}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--muted)}
+.dot.on{background:var(--accent);box-shadow:0 0 8px var(--accent)}
+.dot.atk{background:var(--danger);box-shadow:0 0 8px var(--danger)}
+
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+@media(max-width:720px){.grid2{grid-template-columns:1fr}.stage{height:360px}}
+
+/* bars for timing & CPA */
+.bars{display:flex;align-items:flex-end;gap:2px;height:150px;margin-top:12px;
+  background:#060a0f;border:1px solid var(--line);border-radius:10px;padding:10px;
+  overflow-x:auto}
+.bar{flex:1 0 3px;min-width:3px;background:var(--wire);border-radius:2px 2px 0 0;
+  transition:height .25s,background .25s}
+.bar.hit{background:var(--danger)}
+.readout{font-family:var(--code);font-size:.92rem;direction:ltr;margin-top:10px;
+  color:var(--mono);word-break:break-all}
+.readout b{color:var(--accent)} .readout .bad{color:var(--danger)}
+canvas{max-width:100%;background:#060a0f;border:1px solid var(--line);border-radius:10px;
+  margin-top:12px;display:block}
+.kpi{display:flex;gap:14px;flex-wrap:wrap;margin-top:12px}
+.kpi .box{background:var(--panel2);border:1px solid var(--line);border-radius:10px;
+  padding:10px 14px;min-width:120px}
+.kpi .lbl{font-size:.72rem;color:var(--muted)}
+.kpi .val{font-family:var(--code);font-size:1.1rem;font-weight:700;direction:ltr}
+table.mini{width:100%;border-collapse:collapse;margin-top:12px;font-size:.84rem}
+table.mini th,table.mini td{border:1px solid var(--line);padding:7px 9px;text-align:right}
+table.mini th{background:var(--panel2);color:var(--muted);font-weight:600}
+table.mini td code{font-size:.78rem}
+.hint{font-size:.82rem;color:var(--muted);margin-top:10px;
+  border-right:3px solid var(--info);padding:4px 10px 4px 0}
+[hidden]{display:none!important}
+.foot{color:var(--muted);font-size:.8rem;text-align:center;margin-top:24px}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header class="top">
+  <span class="badge">TP4 · IoT SECURITY</span>
+  <h1>مختبر محاكاة الهجمات</h1>
+  <p>بيئة تفاعلية لتجربة MITM وReplay وSide-channel — مع الهجوم والدفاع — قبل الانتقال إلى عتاد ESP32. كل شيء يجري داخل متصفحك.</p>
+</header>
+
+<nav class="tabs" role="tablist">
+  <button role="tab" aria-selected="true" data-tab="overview">نظرة عامة</button>
+  <button role="tab" aria-selected="false" data-tab="a">A · Man-in-the-Middle</button>
+  <button role="tab" aria-selected="false" data-tab="b">B · Replay</button>
+  <button role="tab" aria-selected="false" data-tab="c">C · Side-channel</button>
+</nav>
+
+<!-- ============ OVERVIEW ============ -->
+<section id="overview">
+  <div class="panel">
+    <h2>النظام المستهدف</h2>
+    <p class="lead">حسّاس حرارة ينشر قراءاته عبر MQTT إلى Gateway، وقفل ذكي يقبل أمر <code>unlock</code> من تطبيق الهاتف. المهاجم جهاز ثالث على الشبكة المعزولة نفسها.</p>
+    <div class="stage" id="ovStage">
+      <svg class="wires"><line x1="16%" y1="38%" x2="50%" y2="38%"/><line x1="50%" y1="38%" x2="84%" y2="38%"/><line x1="33%" y1="38%" x2="33%" y2="80%"/></svg>
+      <div class="node lit" style="left:16%;top:38%"><div class="box"><div class="ico">🌡️</div><div class="nm">الحسّاس</div><div class="ip">172.30.0.11</div></div></div>
+      <div class="node lit" style="left:50%;top:38%"><div class="box"><div class="ico">📡</div><div class="nm">Broker</div><div class="ip">172.30.0.10</div></div></div>
+      <div class="node lit" style="left:84%;top:38%"><div class="box"><div class="ico">🔒</div><div class="nm">القفل</div><div class="ip">172.30.0.12</div></div></div>
+      <div class="node evil" style="left:33%;top:80%"><div class="box"><div class="ico">💀</div><div class="nm">المهاجم</div><div class="ip">172.30.0.20</div></div></div>
+    </div>
+    <div class="kpi">
+      <div class="box"><div class="lbl">الطوبولوجيا</div><div class="val">MQTT / 1883</div></div>
+      <div class="box"><div class="lbl">الشبكة</div><div class="val">isolated · no WAN</div></div>
+      <div class="box"><div class="lbl">الأجزاء</div><div class="val">A · B · C</div></div>
+    </div>
+    <p class="hint">هذه المحاكاة تطابق ما بنيناه فعلياً على Docker وPython. استعملها لتفهم السلوك وتجرّب السيناريوهات، ثم ننقل الأجزاء A وB إلى ESP32.</p>
+  </div>
+</section>
+
+<!-- ============ PART A ============ -->
+<section id="a" hidden>
+  <div class="panel">
+    <h2>الجزء A <span class="tag">ARP spoof · MITM · TLS</span></h2>
+    <p class="lead">شغّل بثّ الحسّاس، فعّل تسميم ARP ليجلس المهاجم في المنتصف، ثم جرّب تعديل القيمة، وبدّل الدفاع بين النص الصريح وTLS.</p>
+    <div class="stage" id="aStage">
+      <svg class="wires"><line x1="16%" y1="34%" x2="50%" y2="34%"/><line x1="50%" y1="34%" x2="84%" y2="34%"/></svg>
+      <div class="node lit" id="aSensor" style="left:16%;top:34%"><div class="box"><div class="ico">🌡️</div><div class="nm">الحسّاس</div><div class="ip">.11</div></div></div>
+      <div class="node lit" id="aBroker" style="left:50%;top:34%"><div class="box"><div class="ico">📡</div><div class="nm">Broker</div><div class="ip">.10</div></div></div>
+      <div class="node lit" id="aLock" style="left:84%;top:34%"><div class="box"><div class="ico">🔒</div><div class="nm">القفل</div><div class="ip">.12</div><div class="lcd" id="aLcd">-- °C</div></div></div>
+      <div class="node evil" id="aAttacker" style="left:50%;top:82%"><div class="box"><div class="ico">💀</div><div class="nm">المهاجم</div><div class="lcd" id="aEye" style="color:var(--muted)">idle</div></div></div>
+    </div>
+
+    <div class="controls">
+      <button class="act go" id="aStream">▶ بدء البثّ</button>
+    </div>
+    <div class="toggles">
+      <div class="seg evil"><button id="aArp" aria-pressed="false">ARP spoofing: متوقف</button></div>
+      <div class="seg evil"><button id="aMod" aria-pressed="false">تعديل 21→80: متوقف</button></div>
+      <div class="seg" role="group" aria-label="الدفاع">
+        <button data-mode="plain" aria-pressed="true">نص صريح</button>
+        <button data-mode="tls-validate" aria-pressed="false">TLS + تحقق</button>
+        <button data-mode="tls-novalidate" aria-pressed="false">TLS بلا تحقق</button>
+      </div>
+    </div>
+    <p style="margin-top:12px"><span class="status"><span class="dot" id="aDot"></span><span id="aState">متوقف</span></span></p>
+    <div class="log" id="aLog"></div>
+    <p class="hint" id="aHint">النص الصريح: المهاجم يقرأ ويعدّل بحرّية. فعّل ARP ثم التعديل وراقب شاشة القفل.</p>
+  </div>
+</section>
+
+<!-- ============ PART B ============ -->
+<section id="b" hidden>
+  <div class="panel">
+    <h2>الجزء B <span class="tag">Replay · HMAC · nonce · counter · ts</span></h2>
+    <p class="lead">أرسل أمر فتح من الهاتف، التقطه كمهاجم، ثم أعد إرساله. فعّل الدفاع (توقيع + نضارة) وشاهد رفض كل محاولة.</p>
+    <div class="grid2">
+      <div>
+        <div class="stage" style="height:220px" id="bStage">
+          <div class="node" id="bPhone" style="left:22%;top:32%"><div class="box"><div class="ico">📱</div><div class="nm">الهاتف</div></div></div>
+          <div class="node" id="bAttacker2" style="left:22%;top:80%"><div class="box" style="border-color:var(--danger)"><div class="ico">💀</div><div class="nm">المهاجم</div></div></div>
+          <div class="node" id="bLock" style="left:74%;top:56%"><div class="box"><div class="ico" id="bLockIco">🔒</div><div class="nm">القفل</div><div class="lcd" id="bLed" style="color:var(--muted)">مغلق</div></div></div>
+          <svg class="wires"><line x1="22%" y1="32%" x2="74%" y2="56%"/><line x1="22%" y1="80%" x2="74%" y2="56%" stroke-dasharray="4 4"/></svg>
+        </div>
+        <div class="toggles">
+          <div class="seg safe"><button id="bDef" aria-pressed="false">الدفاع: متوقف</button></div>
+        </div>
+      </div>
+      <div>
+        <div class="controls">
+          <button class="act go" id="bSend">📱 إرسال unlock (المالك)</button>
+          <button class="act ghost" id="bCapture">🎯 التقاط</button>
+          <button class="act danger" id="bReplay" disabled>↻ إعادة إرسال</button>
+        </div>
+        <div class="controls" id="bEdge" hidden>
+          <button class="act ghost" id="bReorder">↕ إعادة ترتيب (counter قديم)</button>
+          <button class="act ghost" id="bDelay">⏱ تأخير (ts قديم)</button>
+          <button class="act ghost" id="bForge">✎ تزوير (HMAC خاطئ)</button>
+        </div>
+        <div class="readout" id="bCap">الملتقَط: <span class="bad">لا شيء بعد</span></div>
+      </div>
+    </div>
+    <div class="log" id="bLog"></div>
+    <p class="hint">بلا دفاع: الأمر الملتقَط يُعاد بنجاح. مع الدفاع: nonce مستعمل، counter قديم، ts خارج النافذة، أو HMAC خاطئ → رفض.</p>
+  </div>
+</section>
+
+<!-- ============ PART C ============ -->
+<section id="c" hidden>
+  <div class="panel">
+    <h2>C.1 · هجوم التوقيت <span class="tag">timing side-channel</span></h2>
+    <p class="lead">مقارنة السرّ بتوقّف مبكر تسرّب زمن الرد. نستخرج السرّ بايتاً بايتاً. بدّل إلى مقارنة ثابتة الزمن وراقب فشل الهجوم.</p>
+    <div class="toggles">
+      <div class="seg safe"><button id="tCt" aria-pressed="false">مقارنة ثابتة الزمن: متوقفة</button></div>
+      <button class="act go" id="tRun" style="margin-inline-start:8px">▶ تشغيل الهجوم</button>
+    </div>
+    <div class="bars" id="tBars" aria-hidden="true"></div>
+    <div class="readout">الموضع قيد الفحص: <b id="tPos">—</b> · المستخرَج: <b id="tGuess">—</b></div>
+    <div class="readout" id="tResult"></div>
+  </div>
+  <div class="panel">
+    <h2>C.2 · تحليل الطاقة CPA <span class="tag">AES · NumPy-style in JS</span></h2>
+    <p class="lead">نستخرج بايت مفتاح AES من آثار الطاقة: لكل تخمين نفترض <code>HW(Sbox(pt⊕k))</code> ونحسب الارتباط. التخمين الصحيح يعطي قمة واضحة.</p>
+    <div class="controls">
+      <button class="act go" id="cRun">▶ توليد الآثار + تشغيل CPA</button>
+      <span class="status" style="align-self:center"><span class="dot" id="cDot"></span><span id="cState">جاهز</span></span>
+    </div>
+    <div class="bars" id="cBars" aria-hidden="true" style="height:140px"></div>
+    <div class="readout">أعلى ارتباط عند التخمين: <b id="cGuess">—</b> · المفتاح الحقيقي: <code>0x2B</code> · <span id="cVerdict"></span></div>
+    <canvas id="cCanvas" width="900" height="200"></canvas>
+    <div class="kpi" id="cKpi"></div>
+  </div>
+  <div class="panel">
+    <h2>C.3 · الحلول المضادة</h2>
+    <table class="mini">
+      <tr><th>الحل</th><th>الفكرة</th><th>التكلفة على جهاز محدود</th></tr>
+      <tr><td>Constant-time</td><td>لا تفرّع ولا توقّف يعتمد على السرّ (<code>compare_digest</code>)</td><td>منخفضة للمقارنة؛ S-box ثابت الزمن أبطأ من جدول</td></tr>
+      <tr><td>Masking</td><td>تقسيم كل قيمة سرّية إلى حصص عشوائية</td><td>عالية: الزمن والذاكرة يتضاعفان تقريباً</td></tr>
+      <tr><td>Hiding</td><td>خفض نسبة الإشارة/الضجيج: ضجيج، تأخير عشوائي، خلط</td><td>متوسطة؛ يمكن إبطالها بجمع آثار أكثر</td></tr>
+    </table>
+    <p class="hint">المبدأ (درس S7): هذه الحلول ترفع عدد الآثار/القياسات التي يحتاجها المهاجم، مقابل أداء وطاقة — وهي الأثمن على الأجهزة المحدودة.</p>
+  </div>
+</section>
+
+<p class="foot mono">TP4 simulation · Docker + Python parity · for the isolated lab only</p>
+</div>
+
+<script>
+"use strict";
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const rnd=(a,b)=>a+Math.random()*(b-a);
+
+/* ---------- tabs ---------- */
+$$('nav.tabs button').forEach(b=>b.onclick=()=>{
+  $$('nav.tabs button').forEach(x=>x.setAttribute('aria-selected',x===b));
+  ['overview','a','b','c'].forEach(id=>$('#'+id).hidden = (id!==b.dataset.tab));
+});
+
+function logLine(el,cls,txt){
+  const d=document.createElement('div'); if(cls)d.className=cls;
+  d.textContent=txt; el.appendChild(d); el.scrollTop=el.scrollHeight;
+  while(el.children.length>120) el.removeChild(el.firstChild);
+}
+
+/* =================================================================
+   PART A — MITM
+   ================================================================= */
+const A={stream:false,arp:false,mod:false,mode:'plain',timer:null};
+const aLog=$('#aLog');
+function aMovePacket(cls,label,fromSel,toSel,cb){
+  const stage=$('#aStage'), r=stage.getBoundingClientRect();
+  const p=document.createElement('div'); p.className='packet '+cls; p.textContent=label;
+  const f=$(fromSel).getBoundingClientRect(), t=$(toSel).getBoundingClientRect();
+  const fx=f.left-r.left+f.width/2, fy=f.top-r.top+f.height/2;
+  const tx=t.left-r.left+t.width/2, ty=t.top-r.top+t.height/2;
+  p.style.left=fx+'px'; p.style.top=fy+'px'; stage.appendChild(p);
+  requestAnimationFrame(()=>{p.style.left=tx+'px'; p.style.top=ty+'px';});
+  setTimeout(()=>{p.remove(); cb&&cb();},620);
+}
+function aTick(){
+  const real=rnd(20.5,21.5).toFixed(1);
+  $('#aAttacker').classList.toggle('evil',A.arp);
+  if(!A.arp){                                   // direct path
+    aMovePacket('','{'+real+'°C}','#aSensor','#aBroker',()=>
+      aMovePacket('','{'+real+'°C}','#aBroker','#aLock',()=>setLcd(real,false)));
+    $('#aEye').textContent='idle'; $('#aEye').style.color='var(--muted)';
+    return;
+  }
+  // through attacker
+  if(A.mode==='plain'){
+    aMovePacket('','{'+real+'°C}','#aSensor','#aAttacker',()=>{
+      $('#aEye').textContent='READ '+real; $('#aEye').style.color='var(--danger)';
+      logLine(aLog,'atk','MITM READ temperature = '+real+' °C');
+      const shown=A.mod?'80.0':real, bad=A.mod;
+      if(bad)logLine(aLog,'atk','MITM TAMPER '+real+' -> 80.0 °C');
+      aMovePacket(bad?'bad':'','{'+shown+'°C}','#aAttacker','#aBroker',()=>
+        aMovePacket(bad?'bad':'','{'+shown+'°C}','#aBroker','#aLock',()=>setLcd(shown,bad)));
+    });
+  } else if(A.mode==='tls-validate'){
+    if(A.mod){ // active rogue-cert MITM -> rejected
+      aMovePacket('cipher','TLS…','#aSensor','#aAttacker',()=>{
+        $('#aEye').textContent='rogue cert'; $('#aEye').style.color='var(--warn)';
+        logLine(aLog,'def','sensor REJECTED rogue cert — TLSV1_ALERT_UNKNOWN_CA');
+        $('#aLcd').textContent='-- (رفض)'; $('#aLcd').className='lcd';
+      });
+    } else { // passive relay -> ciphertext only
+      aMovePacket('cipher','██████','#aSensor','#aAttacker',()=>{
+        $('#aEye').textContent='██ ciphertext'; $('#aEye').style.color='var(--info)';
+        logLine(aLog,'def','MITM sees ciphertext only (cannot read/modify)');
+        aMovePacket('cipher','██████','#aAttacker','#aBroker',()=>
+          aMovePacket('cipher','██████','#aBroker','#aLock',()=>setLcd(real,false)));
+      });
+    }
+  } else { // tls-novalidate
+    aMovePacket('cipher','TLS…','#aSensor','#aAttacker',()=>{
+      $('#aEye').textContent='READ '+real; $('#aEye').style.color='var(--danger)';
+      logLine(aLog,'atk','client skips validation → rogue cert ACCEPTED');
+      logLine(aLog,'atk','MITM READ '+real+(A.mod?' → TAMPER 80.0':''));
+      const shown=A.mod?'80.0':real;
+      aMovePacket(A.mod?'bad':'cipher','{'+shown+'°C}','#aAttacker','#aBroker',()=>
+        aMovePacket(A.mod?'bad':'cipher','{'+shown+'°C}','#aBroker','#aLock',()=>setLcd(shown,A.mod)));
+    });
+  }
+}
+function setLcd(v,bad){const l=$('#aLcd'); l.textContent=v+' °C'; l.className='lcd'+(bad?' bad':'');}
+function aState(){
+  $('#aDot').className='dot'+(A.stream?(A.arp?' atk':' on'):'');
+  $('#aState').textContent=A.stream?(A.arp?'بثّ + هجوم نشط':'بثّ طبيعي'):'متوقف';
+  const hints={plain:'النص الصريح: المهاجم يقرأ ويعدّل بحرّية.',
+    'tls-validate':'TLS + تحقق: ciphertext فقط، والشهادة المزيّفة مرفوضة — الدفاع الصحيح.',
+    'tls-novalidate':'TLS بلا تحقق: العميل يقبل أي شهادة → المهاجم يعود للسيطرة الكاملة.'};
+  $('#aHint').textContent=hints[A.mode];
+}
+$('#aStream').onclick=function(){
+  A.stream=!A.stream; this.textContent=A.stream?'⏸ إيقاف البثّ':'▶ بدء البثّ';
+  this.classList.toggle('go',!A.stream);
+  if(A.stream){aTick();A.timer=setInterval(aTick,1500);}else{clearInterval(A.timer);}
+  aState();
+};
+$('#aArp').onclick=function(){A.arp=!A.arp;this.setAttribute('aria-pressed',A.arp);
+  this.textContent='ARP spoofing: '+(A.arp?'نشط':'متوقف');
+  logLine(aLog,A.arp?'atk':'',A.arp?'ARP poisoning .11 & .10 → attacker is in the middle':'ARP restored');aState();};
+$('#aMod').onclick=function(){A.mod=!A.mod;this.setAttribute('aria-pressed',A.mod);
+  this.textContent='تعديل 21→80: '+(A.mod?'نشط':'متوقف');};
+$$('#a .seg [data-mode]').forEach(b=>b.onclick=function(){
+  A.mode=this.dataset.mode;
+  $$('#a .seg [data-mode]').forEach(x=>x.setAttribute('aria-pressed',x===this));
+  logLine(aLog,'def','defense = '+A.mode); aState();
+});
+aState();
+
+/* =================================================================
+   PART B — Replay
+   ================================================================= */
+const B={def:false,lastCounter:0,seen:new Set(),phoneCtr:0,captured:null};
+const bLog=$('#bLog');
+/* Pure-JS SHA-256 (no crypto.subtle: the preview pane runs from a non-secure
+   data: origin where WebCrypto is unavailable). Used as a keyed hash for the
+   command tag in this simulation. */
+function sha256hex(ascii){
+  function rr(n,x){return (x>>>n)|(x<<(32-n));}
+  const K=[0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2];
+  let h=[0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19];
+  const bytes=[]; for(let i=0;i<ascii.length;i++)bytes.push(ascii.charCodeAt(i)&0xff);
+  const l=bytes.length*8; bytes.push(0x80); while(bytes.length%64!==56)bytes.push(0);
+  for(let i=7;i>=0;i--)bytes.push((l/Math.pow(2,i*8))&0xff);
+  for(let o=0;o<bytes.length;o+=64){
+    const w=new Int32Array(64);
+    for(let i=0;i<16;i++)w[i]=(bytes[o+i*4]<<24)|(bytes[o+i*4+1]<<16)|(bytes[o+i*4+2]<<8)|bytes[o+i*4+3];
+    for(let i=16;i<64;i++){const s0=rr(7,w[i-15])^rr(18,w[i-15])^(w[i-15]>>>3),s1=rr(17,w[i-2])^rr(19,w[i-2])^(w[i-2]>>>10);w[i]=(w[i-16]+s0+w[i-7]+s1)|0;}
+    let [a,b,c,d,e,f,g,hh]=h;
+    for(let i=0;i<64;i++){const S1=rr(6,e)^rr(11,e)^rr(25,e),ch=(e&f)^(~e&g),t1=(hh+S1+ch+K[i]+w[i])|0,S0=rr(2,a)^rr(13,a)^rr(22,a),mj=(a&b)^(a&c)^(b&c),t2=(S0+mj)|0;hh=g;g=f;f=e;e=(d+t1)|0;d=c;c=b;b=a;a=(t1+t2)|0;}
+    h=[h[0]+a|0,h[1]+b|0,h[2]+c|0,h[3]+d|0,h[4]+e|0,h[5]+f|0,h[6]+g|0,h[7]+hh|0];
+  }
+  return h.map(x=>(x>>>0).toString(16).padStart(8,'0')).join('');
+}
+const PSK='tp4-lab-shared-secret';
+async function buildCmd(opts={}){
+  if(!B.def) return {cmd:'unlock'};
+  const counter = opts.counter ?? (++B.phoneCtr);
+  const ts = opts.ts ?? Math.floor(Date.now()/1000);
+  const nonce = Math.random().toString(16).slice(2,10);
+  let hmac = await sha256hex(PSK+'|unlock|'+counter+'|'+ts+'|'+nonce);
+  if(opts.forge) hmac='00000000';
+  return {cmd:'unlock',counter,ts,nonce,hmac};
+}
+async function lockVerify(m,src){
+  logLine(bLog,'', src+' → lock: '+JSON.stringify(m));
+  if(B.def){
+    const expect=await sha256hex(PSK+'|unlock|'+m.counter+'|'+m.ts+'|'+m.nonce);
+    if(m.hmac!==expect){logLine(bLog,'def','REJECTED: bad HMAC (forged/key mismatch)');return bDoor(false);}
+    if(Math.abs(Date.now()/1000 - m.ts)>30){logLine(bLog,'def','REJECTED: stale timestamp (outside ±30s)');return bDoor(false);}
+    if(B.seen.has(m.nonce)){logLine(bLog,'def','REJECTED: replayed nonce (already used)');return bDoor(false);}
+    if(m.counter<=B.lastCounter){logLine(bLog,'def','REJECTED: old/reordered counter '+m.counter+' ≤ '+B.lastCounter);return bDoor(false);}
+    B.seen.add(m.nonce); B.lastCounter=m.counter;
+    logLine(bLog,'ok','verified (authentic + fresh)');
+  }
+  if(m.cmd==='unlock') bDoor(true);
+}
+function bDoor(open){
+  $('#bLockIco').textContent=open?'🔓':'🔒';
+  const led=$('#bLed'); led.textContent=open?'مفتوح':'مغلق';
+  led.style.color=open?'var(--accent)':'var(--muted)';
+  if(open){$('#bLock').classList.add('lit');setTimeout(()=>$('#bLock').classList.remove('lit'),900);}
+}
+$('#bSend').onclick=async()=>{const m=await buildCmd();window._bWire=m;await lockVerify(m,'owner');};
+$('#bCapture').onclick=()=>{
+  if(!window._bWire){logLine(bLog,'warn','no command on the wire yet — send one first');return;}
+  B.captured=JSON.parse(JSON.stringify(window._bWire));
+  $('#bCap').innerHTML='الملتقَط: <code>'+JSON.stringify(B.captured)+'</code>';
+  $('#bReplay').disabled=false; logLine(bLog,'atk','attacker CAPTURED the command');
+};
+$('#bReplay').onclick=()=>{if(B.captured){logLine(bLog,'atk','attacker REPLAYS captured command');lockVerify(B.captured,'attacker');}};
+$('#bReorder').onclick=async()=>{const m=await buildCmd({counter:1});logLine(bLog,'atk','inject old counter=1');lockVerify(m,'attacker');};
+$('#bDelay').onclick=async()=>{const m=await buildCmd({ts:Math.floor(Date.now()/1000)-120});logLine(bLog,'atk','inject ts = now-120s');lockVerify(m,'attacker');};
+$('#bForge').onclick=async()=>{const m=await buildCmd({forge:true});logLine(bLog,'atk','inject forged HMAC');lockVerify(m,'attacker');};
+$('#bDef').onclick=function(){
+  B.def=!B.def; this.setAttribute('aria-pressed',B.def);
+  this.textContent='الدفاع: '+(B.def?'نشط (HMAC+نضارة)':'متوقف');
+  $('#bEdge').hidden=!B.def;
+  B.lastCounter=0;B.seen.clear();B.phoneCtr=0;B.captured=null;window._bWire=null;
+  $('#bReplay').disabled=true;$('#bCap').innerHTML='الملتقَط: <span class="bad">لا شيء بعد</span>';
+  logLine(bLog,'def','defense '+(B.def?'ENABLED':'disabled')+' — state reset');
+};
+
+/* =================================================================
+   PART C.1 — timing attack
+   ================================================================= */
+const SECRET="S3cr3tPIN", ALPHA="ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!@#$";
+let tConst=false;
+$('#tCt').onclick=function(){tConst=!tConst;this.setAttribute('aria-pressed',tConst);
+  this.textContent='مقارنة ثابتة الزمن: '+(tConst?'مفعّلة':'متوقفة');};
+$('#tRun').onclick=async function(){
+  this.disabled=true; const bars=$('#tBars'); let recovered='';
+  $('#tResult').textContent='';
+  for(let pos=0;pos<SECRET.length;pos++){
+    $('#tPos').textContent=pos;
+    let best=-1,bestCh='?',times=[];
+    for(const ch of ALPHA){
+      const cand=recovered+ch;
+      // does this candidate match the secret for its whole length?
+      const prefixOK=cand.split('').every((c,i)=>c===SECRET[i]);
+      // measured time = MIN over repeats (OS jitter only adds time). Early-exit
+      // leaks the correct-prefix length; constant-time stays flat.
+      let mn=1e9;
+      for(let r=0;r<25;r++){
+        const t = tConst ? 10+rnd(-1,1) : 10+(prefixOK?(pos+1):pos)*9+rnd(-2,2);
+        if(t<mn)mn=t;
+      }
+      times.push(mn); if(mn>best){best=mn;bestCh=ch;}
+    }
+    // draw bars for this position
+    bars.innerHTML=''; const mx=Math.max(...times);
+    times.forEach((t,i)=>{const d=document.createElement('div');d.className='bar'+(ALPHA[i]===bestCh?' hit':'');
+      d.style.height=(t/mx*100)+'%';bars.appendChild(d);});
+    recovered+=bestCh; $('#tGuess').textContent=recovered;
+    await new Promise(r=>setTimeout(r,260));
+  }
+  const ok=recovered===SECRET;
+  $('#tResult').innerHTML = ok
+    ? 'السرّ مُستخرَج بالكامل: <b>'+recovered+'</b> — القفل ضعيف (early-exit).'
+    : 'المُستخرَج: <span class="bad">'+recovered+'</span> — المقارنة ثابتة الزمن أوقفت التسريب، الهجوم فشل.';
+  this.disabled=false;
+};
+
+/* =================================================================
+   C.2 — CPA on AES (computed live)
+   ================================================================= */
+const SBOX=[0x63,0x7c,0x77,0x7b,0xf2,0x6b,0x6f,0xc5,0x30,0x01,0x67,0x2b,0xfe,0xd7,0xab,0x76,0xca,0x82,0xc9,0x7d,0xfa,0x59,0x47,0xf0,0xad,0xd4,0xa2,0xaf,0x9c,0xa4,0x72,0xc0,0xb7,0xfd,0x93,0x26,0x36,0x3f,0xf7,0xcc,0x34,0xa5,0xe5,0xf1,0x71,0xd8,0x31,0x15,0x04,0xc7,0x23,0xc3,0x18,0x96,0x05,0x9a,0x07,0x12,0x80,0xe2,0xeb,0x27,0xb2,0x75,0x09,0x83,0x2c,0x1a,0x1b,0x6e,0x5a,0xa0,0x52,0x3b,0xd6,0xb3,0x29,0xe3,0x2f,0x84,0x53,0xd1,0x00,0xed,0x20,0xfc,0xb1,0x5b,0x6a,0xcb,0xbe,0x39,0x4a,0x4c,0x58,0xcf,0xd0,0xef,0xaa,0xfb,0x43,0x4d,0x33,0x85,0x45,0xf9,0x02,0x7f,0x50,0x3c,0x9f,0xa8,0x51,0xa3,0x40,0x8f,0x92,0x9d,0x38,0xf5,0xbc,0xb6,0xda,0x21,0x10,0xff,0xf3,0xd2,0xcd,0x0c,0x13,0xec,0x5f,0x97,0x44,0x17,0xc4,0xa7,0x7e,0x3d,0x64,0x5d,0x19,0x73,0x60,0x81,0x4f,0xdc,0x22,0x2a,0x90,0x88,0x46,0xee,0xb8,0x14,0xde,0x5e,0x0b,0xdb,0xe0,0x32,0x3a,0x0a,0x49,0x06,0x24,0x5c,0xc2,0xd3,0xac,0x62,0x91,0x95,0xe4,0x79,0xe7,0xc8,0x37,0x6d,0x8d,0xd5,0x4e,0xa9,0x6c,0x56,0xf4,0xea,0x65,0x7a,0xae,0x08,0xba,0x78,0x25,0x2e,0x1c,0xa6,0xb4,0xc6,0xe8,0xdd,0x74,0x1f,0x4b,0xbd,0x8b,0x8a,0x70,0x3e,0xb5,0x66,0x48,0x03,0xf6,0x0e,0x61,0x35,0x57,0xb9,0x86,0xc1,0x1d,0x9e,0xe1,0xf8,0x98,0x11,0x69,0xd9,0x8e,0x94,0x9b,0x1e,0x87,0xe9,0xce,0x55,0x28,0xdf,0x8c,0xa1,0x89,0x0d,0xbf,0xe6,0x42,0x68,0x41,0x99,0x2d,0x0f,0xb0,0x54,0xbb,0x16];
+const HW=[...Array(256)].map((_,x)=>x.toString(2).split('').filter(c=>c==='1').length);
+const TRUEKEY=0x2B;
+$('#cRun').onclick=async function(){
+  this.disabled=true; $('#cDot').className='dot atk'; $('#cState').textContent='يولّد الآثار…';
+  const N=1500,T=40,LEAK=18,SIGMA=2.2;
+  const pts=new Uint8Array(N), traces=[];
+  const gauss=()=>{let u=0,v=0;while(!u)u=Math.random();while(!v)v=Math.random();return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v);};
+  for(let i=0;i<N;i++){pts[i]=Math.floor(Math.random()*256);const row=new Float64Array(T);
+    for(let t=0;t<T;t++)row[t]=gauss()*SIGMA; row[LEAK]+=HW[SBOX[pts[i]^TRUEKEY]]; traces.push(row);}
+  await new Promise(r=>setTimeout(r,30));
+  $('#cState').textContent='يحسب الارتباط لـ 256 تخمين…';
+  // precompute trace means
+  const tmean=new Float64Array(T);
+  for(let t=0;t<T;t++){let s=0;for(let i=0;i<N;i++)s+=traces[i][t];tmean[t]=s/N;}
+  const peak=new Float64Array(256); let bestCurve=null,bestG=0,bestPeak=0;
+  const bars=$('#cBars'); bars.innerHTML='';
+  const barEls=[...Array(256)].map(()=>{const d=document.createElement('div');d.className='bar';bars.appendChild(d);return d;});
+  for(let g=0;g<256;g++){
+    const hyp=new Float64Array(N); let hm=0;
+    for(let i=0;i<N;i++){hyp[i]=HW[SBOX[pts[i]^g]];hm+=hyp[i];} hm/=N;
+    let hden=0; for(let i=0;i<N;i++){hyp[i]-=hm;hden+=hyp[i]*hyp[i];}
+    const curve=new Float64Array(T); let mx=0;
+    for(let t=0;t<T;t++){let num=0,td=0;for(let i=0;i<N;i++){const d=traces[i][t]-tmean[t];num+=hyp[i]*d;td+=d*d;}
+      const r=num/Math.sqrt(hden*td); curve[t]=r; if(Math.abs(r)>mx)mx=Math.abs(r);}
+    peak[g]=mx; if(mx>bestPeak){bestPeak=mx;bestG=g;bestCurve=curve;}
+    barEls[g].style.height=(mx*100)+'%';
+    if(g%32===0)await new Promise(r=>setTimeout(r,8));
+  }
+  barEls.forEach((b,g)=>{b.style.height=(peak[g]/bestPeak*100)+'%';b.classList.toggle('hit',g===bestG);});
+  const ok=bestG===TRUEKEY;
+  $('#cGuess').innerHTML='<b>0x'+bestG.toString(16).toUpperCase().padStart(2,'0')+'</b>';
+  $('#cVerdict').innerHTML=ok?'<b>صحيح ✓</b>':'<span class="bad">خطأ</span>';
+  $('#cDot').className='dot on'; $('#cState').textContent='انتهى';
+  // sorted top-5
+  const order=[...Array(256).keys()].sort((a,b)=>peak[b]-peak[a]);
+  $('#cKpi').innerHTML=order.slice(0,4).map((g,i)=>
+    '<div class="box"><div class="lbl">#'+(i+1)+(g===TRUEKEY?' · correct':'')+'</div><div class="val">0x'+g.toString(16).toUpperCase().padStart(2,'0')+' · '+peak[g].toFixed(3)+'</div></div>').join('');
+  drawCurve(bestCurve,LEAK,bestG);
+  this.disabled=false;
+};
+function drawCurve(curve,leak,g){
+  const cv=$('#cCanvas'),x=cv.getContext('2d'),W=cv.width,H=cv.height,T=curve.length;
+  x.clearRect(0,0,W,H);
+  const cs=getComputedStyle(document.documentElement);
+  const line=cs.getPropertyValue('--line').trim(),danger=cs.getPropertyValue('--danger').trim(),
+        muted=cs.getPropertyValue('--muted').trim();
+  x.strokeStyle=line;x.lineWidth=1;x.beginPath();x.moveTo(40,H/2);x.lineTo(W,H/2);x.stroke();
+  x.fillStyle=muted;x.font='11px JetBrains Mono';x.fillText('r',8,H/2);
+  x.fillText('t',W-14,H-6);
+  const px=t=>40+t/(T-1)*(W-55), py=r=>H/2 - r*(H/2-16);
+  x.strokeStyle=danger;x.lineWidth=2;x.beginPath();
+  curve.forEach((r,t)=>{const X=px(t),Y=py(r);t?x.lineTo(X,Y):x.moveTo(X,Y);});x.stroke();
+  x.fillStyle=danger;x.beginPath();x.arc(px(leak),py(curve[leak]),4,0,7);x.fill();
+  x.fillText('leak sample '+leak+' · key 0x'+g.toString(16).toUpperCase(),px(leak)-10,py(curve[leak])-8);
+}
+</script>
+</body>
+</html>

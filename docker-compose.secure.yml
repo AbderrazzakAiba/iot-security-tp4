@@ -1,0 +1,42 @@
+# TP4 Part A defense overlay. Use together with the base file:
+#   docker compose -f docker-compose.yml -f docker-compose.secure.yml up -d --build
+#
+# Flips the broker to TLS on 8883 and makes every client connect over TLS and
+# verify the broker against our CA (ca.crt). The attacker's plaintext proxy can
+# no longer read or modify anything.
+
+services:
+  broker:
+    volumes:
+      - ./broker/mosquitto-tls.conf:/mosquitto/config/mosquitto.conf:ro
+      - ./broker/certs:/mosquitto/certs:ro
+
+  sensor:
+    environment:
+      BROKER: "172.30.0.10"
+      PORT: "8883"
+      USE_TLS: "1"
+      VALIDATE: "1"          # verify the broker's certificate
+      CA_CERT: "/certs/ca.crt"
+    volumes:
+      - ./broker/certs:/certs:ro
+
+  lock:
+    environment:
+      BROKER: "172.30.0.10"
+      PORT: "8883"
+      USE_TLS: "1"
+      VALIDATE: "1"
+      CA_CERT: "/certs/ca.crt"
+    volumes:
+      - ./broker/certs:/certs:ro
+
+  phone:
+    environment:
+      BROKER: "172.30.0.10"
+      PORT: "8883"
+      USE_TLS: "1"
+      VALIDATE: "1"
+      CA_CERT: "/certs/ca.crt"
+    volumes:
+      - ./broker/certs:/certs:ro

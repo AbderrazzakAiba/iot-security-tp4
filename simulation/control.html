@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TP4 — لوحة التحكّم الحيّة</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+:root{
+  --bg:#0b0f14;--panel:#121923;--panel2:#0e141c;--line:#223042;--fg:#e6edf3;
+  --muted:#8b9bb0;--accent:#36d399;--danger:#ff5d6c;--info:#4aa3ff;--warn:#ffbf47;
+  --sans:"IBM Plex Sans Arabic",system-ui,sans-serif;--code:"JetBrains Mono",ui-monospace,monospace;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--fg);font-family:var(--sans);line-height:1.6;
+  padding:0 max(16px,env(safe-area-inset-right,0px)) 40px max(16px,env(safe-area-inset-left,0px))}
+code{font-family:var(--code);direction:ltr;unicode-bidi:isolate;font-size:.85em;color:var(--info)}
+h1,h2,h3{margin:0;font-weight:700}
+.wrap{max-width:1120px;margin:0 auto;padding-top:18px}
+header.top{display:flex;align-items:center;gap:12px;flex-wrap:wrap;
+  border-bottom:1px solid var(--line);padding-bottom:14px;margin-bottom:16px}
+.badge{font-family:var(--code);font-size:.72rem;letter-spacing:.06em;color:var(--accent);
+  border:1px solid var(--line);border-radius:6px;padding:4px 8px;direction:ltr}
+header.top h1{font-size:1.25rem}
+header.top .right{margin-inline-start:auto;display:flex;gap:8px;align-items:center}
+.pill{font-size:.78rem;color:var(--muted);font-family:var(--code);direction:ltr;
+  border:1px solid var(--line);border-radius:20px;padding:4px 10px}
+a.sim{color:var(--info);text-decoration:none;font-size:.85rem;font-weight:600}
+
+.layout{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start}
+@media(max-width:860px){.layout{grid-template-columns:1fr}}
+
+.card{background:var(--panel);border:1px solid var(--line);border-radius:13px;
+  padding:15px 16px;margin-bottom:14px}
+.card h2{font-size:1rem;color:var(--accent);margin-bottom:4px;display:flex;gap:9px;align-items:center}
+.card h2 .n{font-family:var(--code);font-size:.72rem;color:var(--bg);background:var(--accent);
+  border-radius:5px;padding:1px 7px;direction:ltr}
+.steps{font-size:.86rem;color:var(--muted);margin:6px 0 12px;padding-inline-start:18px}
+.steps li{margin:3px 0}
+.row{display:flex;flex-wrap:wrap;gap:8px}
+button.b{font-family:var(--sans);font-weight:600;font-size:.86rem;cursor:pointer;
+  border:none;border-radius:9px;padding:9px 13px;transition:.12s;background:var(--info);color:#05172e}
+button.b:hover{filter:brightness(1.08)}
+button.b.go{background:var(--accent);color:#06240f}
+button.b.atk{background:var(--danger);color:#2a0409}
+button.b.ghost{background:transparent;color:var(--fg);border:1px solid var(--line)}
+button.b:disabled{opacity:.45;cursor:progress}
+button.b:focus-visible{outline:2px solid var(--info);outline-offset:2px}
+.hint{font-size:.8rem;color:var(--muted);border-right:3px solid var(--warn);padding:3px 10px 3px 0;margin-top:10px}
+
+.console{position:sticky;top:14px}
+.console .bar{display:flex;align-items:center;gap:10px;margin-bottom:8px}
+.console h2{font-size:1rem}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--muted)}
+.dot.run{background:var(--warn);box-shadow:0 0 8px var(--warn);animation:pulse 1s infinite}
+.dot.ok{background:var(--accent);box-shadow:0 0 8px var(--accent)}
+@keyframes pulse{50%{opacity:.35}}
+.out{background:#05080c;border:1px solid var(--line);border-radius:11px;padding:12px;
+  height:64vh;min-height:320px;overflow:auto;font-family:var(--code);font-size:.76rem;
+  direction:ltr;white-space:pre-wrap;word-break:break-word;color:#c3ccd8}
+.out .hl-ok{color:var(--accent)} .out .hl-atk{color:var(--danger)} .out .hl-def{color:var(--info)}
+.clearbtn{margin-inline-start:auto;font-size:.76rem;background:transparent;color:var(--muted);
+  border:1px solid var(--line);border-radius:7px;padding:4px 9px;cursor:pointer}
+.note{font-size:.82rem;color:var(--muted);background:var(--panel2);border:1px solid var(--line);
+  border-radius:10px;padding:10px 13px;margin-bottom:14px}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header class="top">
+  <span class="badge">TP4 · LIVE LAB</span>
+  <h1>لوحة التحكّم الحيّة</h1>
+  <div class="right">
+    <span class="pill" id="srv">127.0.0.1:8777</span>
+    <a class="sim" href="index.html">↗ المحاكاة (خطة بديلة)</a>
+  </div>
+</header>
+
+<div class="note">هذه اللوحة تشغّل <b>ملفاتك الحقيقية</b> (Docker + Python) عبر خادم محلي.
+اضغط الأزرار بالترتيب، وراقب المخرجات الحيّة في الطرفية على اليسار. ابدأ دائماً بزر «تشغيل النظام».</div>
+
+<div class="layout">
+  <!-- controls -->
+  <div>
+    <div class="card">
+      <h2><span class="n">0</span> التهيئة</h2>
+      <ul class="steps"><li>يرفع كل الحاويات على الشبكة المعزولة.</li></ul>
+      <div class="row">
+        <button class="b go" data-a="system_up">▶ تشغيل النظام</button>
+        <button class="b ghost" data-a="status">الحالة (ps)</button>
+        <button class="b ghost" data-a="lock_logs">سجلّ القفل</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2><span class="n">A</span> Man-in-the-Middle</h2>
+      <ol class="steps">
+        <li><b>تنصّت:</b> المهاجم يقرأ الحرارة الصريحة.</li>
+        <li><b>تعديل:</b> يحوّل <code>21°C</code> إلى <code>80°C</code> (شاهد سجلّ القفل).</li>
+        <li><b>دفاع TLS:</b> فعّل TLS ثم أعد الهجوم → يُرفض.</li>
+      </ol>
+      <div class="row">
+        <button class="b atk" data-a="a_sniff">① تنصّت</button>
+        <button class="b atk" data-a="a_modify">② تعديل 21→80</button>
+        <button class="b go" data-a="tls_up">③ تفعيل TLS</button>
+        <button class="b" data-a="a_tlsmitm">④ هجوم تحت TLS (يُرفض)</button>
+        <button class="b ghost" data-a="insecure_up">⑤ عميل بلا تحقق</button>
+      </div>
+      <div class="hint">بعد الانتهاء من A، اضغط «العودة للنص الصريح» في قسم التحكّم قبل الجزء B.</div>
+    </div>
+
+    <div class="card">
+      <h2><span class="n">B</span> Replay</h2>
+      <ol class="steps">
+        <li><b>بلا دفاع:</b> التقاط أمر فتح ثم إعادة إرساله → يُفتح ثانية.</li>
+        <li><b>دفاع:</b> توقيع + نضارة → إعادة الإرسال تُرفض.</li>
+      </ol>
+      <div class="row">
+        <button class="b atk" data-a="b_vuln">▶ هجوم بلا دفاع</button>
+        <button class="b go" data-a="b_defense">▶ مع الدفاع (يُرفض)</button>
+      </div>
+      <div class="hint">كل زرّ هنا ينفّذ السيناريو كاملاً تلقائياً (التقاط ← إرسال ← إعادة).</div>
+    </div>
+
+    <div class="card">
+      <h2><span class="n">C</span> Side-channel</h2>
+      <ol class="steps">
+        <li><b>توقيت:</b> استخراج <code>S3cr3tPIN</code>، ثم فشل النسخة ثابتة الزمن.</li>
+        <li><b>CPA:</b> استخراج بايت مفتاح AES <code>0x2B</code>.</li>
+      </ol>
+      <div class="row">
+        <button class="b atk" data-a="c_timing">▶ هجوم التوقيت</button>
+        <button class="b atk" data-a="c_cpa">▶ تحليل الطاقة CPA</button>
+      </div>
+      <div class="hint">بعد CPA افتح <code>results/cpa_correlation.png</code> لعرض الرسم.</div>
+    </div>
+
+    <div class="card">
+      <h2><span class="n">⚙</span> التحكّم</h2>
+      <div class="row">
+        <button class="b ghost" data-a="plain_up">العودة للنص الصريح</button>
+        <button class="b ghost" data-a="reset">إعادة ضبط كامل</button>
+        <button class="b ghost" data-a="down">إيقاف الكل (بعد العرض)</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- console -->
+  <div class="console">
+    <div class="card">
+      <div class="bar">
+        <span class="dot" id="dot"></span>
+        <h2>الطرفية الحيّة</h2>
+        <span class="pill" id="now" style="direction:rtl">جاهز</span>
+        <button class="clearbtn" id="clear">مسح</button>
+      </div>
+      <div class="out" id="out">في انتظار أمر… اضغط «تشغيل النظام» للبدء.
+</div>
+    </div>
+  </div>
+</div>
+</div>
+
+<script>
+"use strict";
+const out=document.getElementById('out'), dot=document.getElementById('dot'),
+      now=document.getElementById('now');
+let busy=false;
+
+function colorize(text){
+  // wrap known markers so the live log is scannable
+  return text
+    .replace(/(REJECTED[^\n]*|TAMPER[^\n]*|MITM (READ|TAMPER)[^\n]*|DOOR OPEN[^\n]*)/g,'\u0001$1\u0002')
+}
+function append(text){
+  const parts=text.split(/([\u0001][^\u0002]*[\u0002])/);
+  for(const p of parts){
+    if(!p)continue;
+    if(p[0]==='\u0001'){
+      const raw=p.slice(1,-1);
+      const s=document.createElement('span');
+      s.className = /REJECTED/.test(raw)?'hl-def':'hl-atk';
+      s.textContent=raw; out.appendChild(s);
+    } else out.appendChild(document.createTextNode(p));
+  }
+  out.scrollTop=out.scrollHeight;
+}
+
+async function runAction(action,label){
+  if(busy)return;
+  busy=true; dot.className='dot run'; now.textContent='يعمل…';
+  document.querySelectorAll('button.b').forEach(b=>b.disabled=true);
+  out.textContent=''; append('▶ '+label+'\n\n');
+  try{
+    const res=await fetch('/api/run?action='+encodeURIComponent(action));
+    if(!res.ok){append('[HTTP '+res.status+']\n');}
+    const reader=res.body.getReader(), dec=new TextDecoder();
+    while(true){
+      const {done,value}=await reader.read();
+      if(done)break;
+      append(colorize(dec.decode(value,{stream:true})));
+    }
+    append('\n✓ انتهى.\n'); dot.className='dot ok'; now.textContent='تمّ';
+  }catch(e){
+    append('\n[خطأ في الاتصال] تأكّد أن الخادم يعمل: python simulation/lab_server.py\n'+e+'\n');
+    dot.className='dot'; now.textContent='خطأ';
+  }finally{
+    busy=false;
+    document.querySelectorAll('button.b').forEach(b=>b.disabled=false);
+  }
+}
+
+document.querySelectorAll('button.b[data-a]').forEach(b=>{
+  b.addEventListener('click',()=>runAction(b.dataset.a,b.textContent.trim()));
+});
+document.getElementById('clear').onclick=()=>{out.textContent='';};
+</script>
+</body>
+</html>

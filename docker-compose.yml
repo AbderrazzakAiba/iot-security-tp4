@@ -1,0 +1,92 @@
+# TP4 - IoT system, Phase 1 (intentionally vulnerable).
+# Isolated network with NO internet access (internal: true) = equivalent of the
+# host-only / air-gapped lab the TP requires. Nothing here can reach the outside.
+#
+# Topology:
+#   sensor  --(temperature over MQTT)-->  broker  <--(reads)--  lock
+#   phone   --(unlock command)----------->  broker  ------------>  lock
+#   attacker sits on the same LAN and will ARP-spoof / sniff in Phase 2.
+
+services:
+  broker:
+    image: eclipse-mosquitto:2
+    container_name: tp4-broker
+    volumes:
+      - ./broker/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+      - ./broker/certs:/mosquitto/certs:ro
+    networks:
+      iotlab:
+        ipv4_address: 172.30.0.10
+    restart: unless-stopped
+
+  sensor:
+    build: ./sensor
+    container_name: tp4-sensor
+    environment:
+      BROKER: "172.30.0.10"
+      TOPIC: "home/livingroom/temperature"
+      INTERVAL: "2"
+    depends_on:
+      - broker
+    networks:
+      iotlab:
+        ipv4_address: 172.30.0.11
+    restart: unless-stopped
+
+  lock:
+    build: ./lock
+    container_name: tp4-lock
+    environment:
+      BROKER: "172.30.0.10"
+      CMD_TOPIC: "home/frontdoor/command"
+      TEMP_TOPIC: "home/livingroom/temperature"
+    volumes:
+      - ./shared:/secret:ro          # pre-shared HMAC key (lock + phone only)
+    depends_on:
+      - broker
+    networks:
+      iotlab:
+        ipv4_address: 172.30.0.12
+    restart: unless-stopped
+
+  phone:
+    build: ./phone
+    container_name: tp4-phone
+    environment:
+      BROKER: "172.30.0.10"
+      CMD_TOPIC: "home/frontdoor/command"
+    volumes:
+      - ./shared:/secret:ro          # pre-shared HMAC key
+      - ./shared/state:/state        # monotonic counter (persisted)
+    depends_on:
+      - broker
+    networks:
+      iotlab:
+        ipv4_address: 172.30.0.13
+    # The phone only sends on demand, so keep it alive but idle.
+    command: ["sleep", "infinity"]
+    restart: unless-stopped
+
+  attacker:
+    build: ./attacker
+    container_name: tp4-attacker
+    # NET_ADMIN + NET_RAW let the attacker forge ARP packets and sniff.
+    cap_add:
+      - NET_ADMIN
+      - NET_RAW
+    volumes:
+      - ./attacker:/attacker
+      - ./captures:/captures
+      - ./broker/certs:/certs:ro     # rogue cert for the TLS-MITM demo
+    networks:
+      iotlab:
+        ipv4_address: 172.30.0.20
+    command: ["sleep", "infinity"]
+
+networks:
+  iotlab:
+    driver: bridge
+    internal: true            # <-- no route to the internet; isolated lab
+    ipam:
+      config:
+        - subnet: 172.30.0.0/24

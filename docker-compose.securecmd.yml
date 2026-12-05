@@ -1,0 +1,19 @@
+# TP4 Part B defense overlay: authenticated + fresh commands.
+# Layer on the plaintext base (Part B is about command freshness, independent
+# of transport encryption):
+#   docker compose -f docker-compose.yml -f docker-compose.securecmd.yml up -d
+# The lock now requires a valid HMAC plus a fresh counter/timestamp/nonce, and
+# the phone signs every command.
+
+services:
+  lock:
+    environment:
+      SECURE_CMD: "1"
+      WINDOW: "30"
+      PSK_FILE: "/secret/psk.key"
+
+  phone:
+    environment:
+      SIGN: "1"
+      PSK_FILE: "/secret/psk.key"
+      COUNTER_FILE: "/state/counter"

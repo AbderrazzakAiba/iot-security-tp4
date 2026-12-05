@@ -1,0 +1,12 @@
+# TP4 Part A step 4b: the "still vulnerable" case.
+# Same TLS broker, but the sensor is configured to SKIP certificate validation
+# (VALIDATE=0). Layer this on top of the secure stack:
+#   docker compose -f docker-compose.yml -f docker-compose.secure.yml \
+#                  -f docker-compose.insecure-client.yml up -d sensor
+# Then run the rogue-cert MITM (partA.sh tls-mitm): it now succeeds, proving
+# that TLS without server-certificate validation gives no protection.
+
+services:
+  sensor:
+    environment:
+      VALIDATE: "0"

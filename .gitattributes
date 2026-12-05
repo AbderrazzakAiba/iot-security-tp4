@@ -1,0 +1,9 @@
+# Keep LF in the working tree everywhere: shell scripts and configs here run
+# inside Linux Docker containers, so CRLF would break them (bad interpreter).
+* text=auto eol=lf
+
+# Explicit binaries (never touch line endings)
+*.png binary
+*.pcap binary
+*.npy binary
+*.pdf binary
